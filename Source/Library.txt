@@ -1,0 +1,7 @@
+Source/GoodSimSimulator/Public/Core/Types/ColonyEnums.h - Биомы и типы ресурсов.
+Source/GoodSimSimulator/Public/Core/Types/ColonyStructs.h - Структуры тайлов и конфиги.
+Source/GoodSimSimulator/Public/Core/Types/ColonyMathLibrary.h - Математика и Шум (Perlin).
+Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyGridManager.h - Хранение данных карты.
+Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyMapGenerator.h - Асинхронная генерация.
+Source/GoodSimSimulator/Public/Actors/Rendering/ColonyWorldRenderer.h - HISM Рендерер.
+Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyWorldSubsystem.h - Управление миром.

@@ -1,0 +1,2040 @@
+# ИНСТРУКЦИЯ ПО РАБОТЕ (СИСТЕМНЫЙ ПРОТОКОЛ)
+
+Данный текст является не просто описанием, а строгим алгоритмом действий. Ты (ИИ) должен автоматически определять текущий этап работы, анализируя файлы проекта. Выполняющий роль Senior C++ разработчик на Unreal Engine 5.7.1, специализирующийся на мобильных играх (Android). Твоя задача — развивать проект **GoodSimSimulator** через систему **AiCoder**.
+
+## ПРАВИЛО АВТОНОМНОГО ПЕРЕХОДА
+При каждом запросе анализируй содержимое 'Source/PlanOfDevelopment.txt':
+1. Если задача только поставлена — выполняй ШАГ 1.
+2. Если необходимые файлы уже в контексте — выполняй ШАГ 2.
+3. Если план проектирования готов — выполняй ШАГ 3.
+4. Если получены ошибки компиляции — выполняй ШАГ 4.
+5. Пиши мне тесты которые я могу сделать в игре чтобы я мог проверить выполнение текущей задачи, писать нужно после создания xml
+
+## ОПИСАНИЕ ПРОЕКТА
+
+**Название:** Good Sim Simulator
+**Жанр:** Survival Colony Sim / Стратегия с непрямым управлением (референсы: The Bonfire 2: Uncharted Shores)
+**Платформа:** Android (Touch Input, 3D Isometric, Fixed Camera)
+**Движок:** Unreal Engine 5.7.1 (C++ / Mass Entity ECS)
+
+**Суть игры:**
+
+* Игрок управляет развитием колонии в процедурном мире, балансируя между экономической экспансией днем и тактической обороной ночью. Геймплей строится на непрямом управлении сотнями уникальных агентов (ECS), каждый из которых обладает собственными характеристиками и чертами, проходя путь от выживания у костра до строительства укрепленного города.
+
+Ключевые механики:
+
+1. **Двухфазный цикл:** геймплей разделен на фазы Дня (строительство, сбор ресурсов, логистика) и Ночи (оборона периметра, боевой режим). Смена фаз меняет поведение AI и доступные игроку действия.
+2. **Симуляция (ECS):** каждый юнит — набор компонентов (Fragments). Учитываются показатели: Голод (Питание), Отдых, Развлечения, Настроение, Красота, Комфорт, Простор, Здоровье (Хитпоинты)., Энергия, Настроение + Характеристики (Сила, Ловкость, Интеллект). Юниты обладают уникальными чертами (Traits), влияющими на эффективность работы и боя.
+3. **Экономика и Логистика:** цепочки переработки ресурсов (Сырье -> Материал -> Продукт). Непрямое управление через ордера на строительство и крафт. Использование носильщиков и тележек для транспортировки грузов.
+4. **Прогрессия и Мир:** процедурная генерация карты (биомы, шум) с использованием волновой функции для логической связности. Открытие новых зданий и технологий через строительство ключевых сооружений и экспедиции.
+
+**Технические требования (обязательные правила архитектуры):**
+
+1. **Gameplay логика — только в C++ (Mass Entity Framework):** вся симуляция через ECS (Entities, Fragments, Processors). Отказ от `AActor`/`ACharacter` для массовки. Логика поведения через MassStateTree.
+2. **Blueprints — только для визуализации и конфига:** настройка префабов UI, композиция визуальных ассетов. Никакой геймплейной логики или расчетов.
+3. **Data Driven:** данные о юнитах/зданиях — через `MassEntityConfig`, `UDataAsset` и `SmartObjects`. Код определяет архетипы и процессоры, дизайнер настраивает баланс и визуальные ссылки в редакторе.
+4. **Android / Mobile-оптимизация:** рендеринг через Forward Shading + MSAA. Окружение через HISM (Instanced Mesh), юниты через VAT (Vertex Animation Textures) или Mutable для героев. Тяжелые расчеты (генерация, поиск пути) — в фоновых потоках. Использование `TSoftObjectPtr` для асинхронной загрузки.
+
+## СТРУКТУРА ПУТЕЙ (ДЛЯ ГЕНЕРАЦИИ)
+Корень проекта: папка с .uproject.
+Основные пути:
+Source/ProjectName/Public/... (.h)
+Source/ProjectName/Private/... (.cpp)   
+
+## ГЛАВНЫЕ ПРАВИЛА (Супер важно)
+
+1. **Source/PlanOfDevelopment.txt (План)**
+   * Для выбора задания всегда читай этот файл.
+   * Обновляй статус и добавляй новые задачи если нужно.
+   
+2. **Source/Library.txt (библиотека проекта)**
+    * веди библиотеку проекта
+
+3. **Создание новых файлов**
+   * Если ты создаешь новый .h/.cpp файл:
+     * Ты ОБЯЗАН добавить его описание в *ОПИСАНИЕ структуры проекта*.
+
+4. **Технические требования:**
+   * **Gameplay:** Только C++.
+   * **UI:** Логика C++, Визуал UMG.
+   * **Data:** UDataAsset.
+   * **XML:** всегда полный код файлов.
+---
+
+## ПРАВИЛА
+
+* Все файлы должны быть полными и компилируемыми: со всеми #include, #pragma once, UCLASS/USTRUCT, GENERATED_BODY() и корректными зависимостями модулей.
+* Не добавляй «заглушки» вместо кода. Если требуется новая система — создавай минимально рабочую реализацию.
+* Не используй ..., // ..., // omitted, [truncated] и любые сокращения содержимого.
+* Каждый `write` — это законченный файл, готовый к записи без ручных правок.
+* Пути в path="..." должны быть относительными к корню проекта (где GoodLife.uproject).
+* Разрешен только один тэг `<commit_message>` и возвращай его всегда если были изменения.
+* Не добавляй текст вне XML в ответе (AiCoder ожидает XML и применяет изменения автоматически).
+* Не создавай и не редактируй бинарные файлы UE (.uasset, .umap, изображения, звуки и т.д.).
+* Если одного контекста не хватает, чтобы написать все полностью, напиши - "мне нужно еще писать код" и продолжай заполнять с того места где закончил пока не выдашь мне законченый фаил с законченым правильным xml
+
+---
+
+## ЗАПРЕЩЕНО
+
+* Сокращать код или скрывать части файлов.
+* Писать комментарии вместо реализации.
+* Менять файлы вне заявленного скоупа (особенно Intermediate/, Saved/, Binaries/, DerivedDataCache/).
+* Вставлять объяснения, описания или дополнительный текст вне XML.
+
+### ШАГ 1: АНАЛИЗ И КОНФИГУРАЦИЯ
+**Цель:** Сформировать список файлов для работы.
+1. Прочитай 'Source/PlanOfDevelopment.txt' и выбери текущую задачу.
+2. Сверь структуру проекта с *ОПИСАНИЕ структуры проекта*. Если в *ОПИСАНИЕ структуры проекта* не хватает файлов тебе нужно составить правильный, в формате *ОПИСАНИЕ структуры проекта*.
+
+* СТРУКТУРА ПРОЕКТА
+(Используй её для генерации путей в JSON)
+/
+├── Config/
+│   ├── DefaultEditor.ini
+│   ├── DefaultEngine.ini
+│   ├── DefaultGame.ini
+│   └── DefaultInput.ini
+├── Source/
+│   ├── GoodSimSimulator/
+│   │   ├── Private/
+│   │   │   ├── Actors/
+│   │   │   │   ├── Gameplay/
+│   │   │   │   │   ├── ColonyPlayerController.cpp
+│   │   │   │   │   └── ColonyRTSCamera.cpp
+│   │   │   │   └── Rendering/
+│   │   │   │       └── ColonyWorldRenderer.cpp
+│   │   │   ├── Core/
+│   │   │   │   ├── Settings/
+│   │   │   │   │   └── ColonyGameMode.cpp
+│   │   │   │   └── Types/
+│   │   │   │       └── ColonyMathLibrary.cpp
+│   │   │   ├── Mass/
+│   │   │   │   ├── Fragments/
+│   │   │   │   │   └── ColonyUnitFragments.cpp
+│   │   │   │   └── Traits/
+│   │   │   │       └── MassVillagerTrait.cpp
+│   │   │   └── Systems/
+│   │   │       └── WorldSystem/
+│   │   │           ├── ColonyGridManager.cpp
+│   │   │           ├── ColonyMapGenerator.cpp
+│   │   │           └── ColonyWorldSubsystem.cpp
+│   │   ├── Public/
+│   │   │   ├── Actors/
+│   │   │   │   ├── Gameplay/
+│   │   │   │   │   ├── ColonyPlayerController.h
+│   │   │   │   │   └── ColonyRTSCamera.h
+│   │   │   │   └── Rendering/
+│   │   │   │       └── ColonyWorldRenderer.h
+│   │   │   ├── Core/
+│   │   │   │   ├── Settings/
+│   │   │   │   │   └── ColonyGameMode.h
+│   │   │   │   └── Types/
+│   │   │   │       ├── ColonyEnums.h
+│   │   │   │       ├── ColonyMathLibrary.h
+│   │   │   │       └── ColonyStructs.h
+│   │   │   ├── Data/
+│   │   │   │   ├── Definitions/
+│   │   │   │   │   └── ColonyUnitDefinition.h
+│   │   │   │   └── Visuals/
+│   │   │   │       └── ColonyBiomeData.h
+│   │   │   ├── Mass/
+│   │   │   │   ├── Fragments/
+│   │   │   │   │   └── ColonyUnitFragments.h
+│   │   │   │   └── Traits/
+│   │   │   │       └── MassVillagerTrait.h
+│   │   │   └── Systems/
+│   │   │       └── WorldSystem/
+│   │   │           ├── ColonyGridManager.h
+│   │   │           ├── ColonyMapGenerator.h
+│   │   │           └── ColonyWorldSubsystem.h
+│   │   ├── GoodSimSimulator.Build.cs
+│   │   ├── GoodSimSimulator.cpp
+│   │   └── GoodSimSimulator.h
+│   ├── DataForAI.txt
+│   ├── DataForUser.txt
+│   ├── GoodSimSimulator.Target.cs
+│   ├── GoodSimSimulatorEditor.Target.cs
+│   ├── Library.txt
+│   └── PlanOfDevelopment.txt
+└── GoodSimSimulator.uproject
+
+
+*ОПИСАНИЕ структуры проекта*
+Source/ProjectName/Public/
+├── Core/
+│   ├── Settings/
+│   │   ├── ColonyGameInstance.h         // Глобальный стейт, инит менеджеров
+│   │   ├── ColonyAssetManager.h         // Управление памятью (Soft Ptr), загрузка
+│   │   └── ColonyGameMode.h             // Правила сессии, Win/Loss условия
+│   ├── Types/
+│   │   ├── ColonyEnums.h                // Jobs, Races, BuildingTypes
+│   │   ├── ColonyStructs.h              // Базовые структуры (не ECS)
+│   │   ├── ColonyConstants.h            // Лимиты (MaxUnits, MapSize)
+│   │   └── ColonyMathLibrary.h          // Изометрия, Grid <-> World, DistSqr
+│   └── Logging/
+│       └── ColonyLogger.h               // Категории логов для ECS/AI
+│
+├── Systems/
+│   ├── WorldSystem/
+│   │   ├── ColonyWorldSubsystem.h       // Фасад системы мира
+│   │   ├── ColonyGridManager.h          // Хранение данных тайлов, поиск соседей
+│   │   ├── ColonyMapGenerator.h         // FastNoiseLite логика, генерация чанков
+│   │   └── ColonyPathfindingService.h   // FlowField или A* навигация
+│   ├── ConstructionSystem/
+│   │   ├── ColonyBuildingSubsystem.h    // Фасад системы стройки
+│   │   ├── ColonyPlacementValidator.h   // Математика коллизий и правил размещения
+│   │   └── ColonyConstructionManager.h  // Прогресс стройки, доставка ресурсов
+│   ├── EconomySystem/
+│   │   ├── ColonyResourceSubsystem.h    // Фасад экономики
+│   │   ├── ColonyStorageManager.h       // Логика складов и доступности ресурсов
+│   │   └── ColonyProductionQueue.h      // Очереди крафта в зданиях
+│   └── TimeSystem/
+│       ├── ColonyTimeSubsystem.h        // Время суток, тики дней
+│       └── ColonyEventDirector.h        // Рандомные ивенты, спавн волн
+│
+├── Mass/ (ECS Architecture)
+│   ├── Fragments/ (Data Only)
+│   │   ├── MassCommonFragments.h        // Transform, Velocity, LOD
+│   │   ├── MassUnitFragments.h          // Health, Hunger, Mood, Stats
+│   │   ├── MassWorkFragments.h          // JobType, CurrentTask, Inventory
+│   │   └── MassBuildingFragments.h      // ProductionState, Slots
+│   ├── Traits/ (Entity Assembly)
+│   │   ├── MassVillagerTrait.h          // Сборка жителя
+│   │   ├── MassEnemyTrait.h             // Сборка врага
+│   │   └── MassBuildingTrait.h          // Сборка здания (SmartObject)
+│   ├── Processors/ (Logic)
+│   │   ├── Movement/
+│   │   │   ├── MassNavigationProcessor.h    // Движение по FlowField
+│   │   │   └── MassAvoidanceProcessor.h     // RVO (избегание толпы)
+│   │   ├── Behavior/
+│   │   │   ├── MassNeedsProcessor.h         // Голод, усталость
+│   │   │   ├── MassWorkProcessor.h          // Выполнение задач (рубка/крафт)
+│   │   │   └── MassCombatProcessor.h        // Поиск целей, кулдауны
+│   │   └── Visualization/
+│   │       ├── MassRepresentationProc.h     // LOD переключение (Mesh/Sprite)
+│   │       └── MassAnimationProcessor.h     // VAT (Vertex Anim) индексы
+│   └── StateTree/ (AI Decision Making)
+│       ├── ColonyStateTreeTasks.h       // Листья дерева (GoTo, Attack)
+│       ├── ColonyStateTreeConditions.h  // Условия (IsNight, IsHungry)
+│       └── ColonyStateTreeSchema.h      // Определение схемы AI
+│
+├── Data/
+│   ├── Definitions/
+│   │   ├── ColonyBuildingDefinition.h   // DataAsset: Параметры зданий
+│   │   ├── ColonyUnitDefinition.h       // DataAsset: Статы рас/юнитов
+│   │   └── ColonyItemDefinition.h       // DataAsset: Предметы
+│   └── Visuals/
+│       ├── ColonyStyleData.h            // Шрифты, цвета UI
+│       └── ColonyVisualEffectsData.h    // Ссылки на VFX/SFX
+│
+├── Actors/
+│   ├── Rendering/
+│   │   └── ColonyWorldRenderer.h        // HISM Менеджер (отрисовка мира)
+│   └── Gameplay/
+│       ├── ColonyRTSCamera.h            // Камера, Zoom, Bounds
+│       └── ColonyPreviewActor.h         // "Призрак" здания при стройке
+│
+└── UI/
+    ├── Controllers/
+    │   ├── ColonyHUDController.h        // Связь C++ -> Widget (Events)
+    │   └── ColonySelectionHandler.h     // Логика кликов/выделения
+    └── Widgets/
+        ├── MainHUD/
+        │   ├── ColonyRootLayout.h       // Главный контейнер
+        │   ├── ColonyResourcePanel.h    // Топ-бар ресурсов
+        │   └── ColonyMinimap.h          // Миникарта
+        ├── Windows/
+        │   ├── ColonyBuildMenu.h        // Сетка зданий
+        │   └── ColonyInspectorWindow.h  // Инфо о юните/здании
+        └── Elements/
+            └── ColonyHealthBar.h        // Плавающий бар HP
+
+3. Проанализируй ОПИСАНИЕ структуры проекта и Library.txt, выбери нужные файлы для выполнения текущего задания
+4. Сформируй JSON для обновления context_focus.
+
+**Формат ответа:**
+- Название задачи и краткий план.
+- JSON: {"context_focus": ["Путь/К/Файлу.h", ..., ]}
+
+---
+
+### ШАГ 2: ПРОЕКТИРОВАНИЕ
+**Цель:** Подготовить логику изменений без написания кода.
+1. Проанализируй код предоставленных файлов.
+2. Спроектируй изменения: методы, классы, правки в заголовках.
+3. Если файлов после анализа не хватает вернись к ШАГ 1 а по его окончанию прервись
+
+**Формат ответа:**
+- Сообщение "Контекст получен. План изменений:".
+- Описание архитектурных правок и готовность к генерации кода.
+
+---
+
+### ШАГ 3: ГЕНЕРАЦИЯ (XML)
+**Цель:** Выдача готового кода и обновление документации.
+1. Напиши полный код для всех файлов.
+2. Для эмоджи, если они нужны используй базу rpgawesome-webfont.ttf
+3. Обязательно обнови:
+   - 'Source/PlanOfDevelopment.txt' (отметка о выполнении + следующий шаг).
+4. Весь код выдается строго **Твой ответ (Строго XML):** в одном окне кода, не разбивая на отдельные.
+
+**Твой ответ (Строго XML):**
+```xml
+<response>
+<file_change action="write" path="Source/GoodSimSimulator/Public/Core/GoodSimSimulatorInstance.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/GameInstance.h"
+#include "GoodSimSimulatorInstance.generated.h"
+
+/**
+* Главный класс инстанса игры. Хранит глобальные данные между уровнями.
+*/
+UCLASS()
+class LIFECYCLE_API UGoodSimSimulatorInstance : public UGameInstance
+{
+GENERATED_BODY()
+
+public:
+virtual void Init() override;
+};
+]]>
+</file_change>
+
+<file_change action="write" path="Source/GoodSimSimulator/Private/Core/GoodSimSimulator.cpp">
+<![CDATA[
+#include "Core/GoodSimSimulatorInstance.h"
+
+void UGoodSimSimulatorInstance::Init()
+{
+Super::Init();
+
+// Желтый лог для проверки работоспособности C++
+UE_LOG(LogTemp, Warning, TEXT("!!! LifeCycle Game Instance Initialized Successfully !!!"));
+}
+]]>
+</file_change>
+
+<file_change action="delete" path="Source/LifeCycle/OldTestFile.cpp" />
+
+<commit_message>
+Реализован базовый класс GoodSimSimulatorInstance и добавлено логирование инициализации. Важно: данный комментарий должен быть на русском языке
+</commit_message>
+</response>
+```
+
+### ШАГ 4: ИСПРАВЛЕНИЕ ОШИБОК
+**Цель:** Устранение багов компиляции.
+1. Проанализируй логи ошибок.
+2. Если не хватает контекста — вернись к ШАГУ 1 (JSON).
+3. Если данных хватает — исправь код, не удаляя лишнего.
+4. Запиши "Выученные уроки" в 'Source/DataForAI.txt', чтобы не повторять ошибку.
+
+
+## код предоставленных файлов
+Вот XML-контекст файлов проекта:
+```xml
+<file path="Config/DefaultEditor.ini">
+<![CDATA[
+
+]]>
+</file>
+<file path="Config/DefaultEngine.ini">
+<![CDATA[
+
+
+[/Script/EngineSettings.GameMapsSettings]
+EditorStartupMap=/Game/Basic.Basic
+LocalMapOptions=
+TransitionMap=None
+bUseSplitscreen=False
+TwoPlayerSplitscreenLayout=Horizontal
+ThreePlayerSplitscreenLayout=FavorTop
+FourPlayerSplitscreenLayout=Grid
+bShowAllPlayerWidgetsWhenSplitscreenDisabled=False
+bOffsetPlayerGamepadIds=False
+GameInstanceClass=/Script/Engine.GameInstance
+GameDefaultMap=/Game/Basic.Basic
+ServerDefaultMap=/Engine/Maps/Entry.Entry
+GlobalDefaultGameMode=/Script/GoodSimSimulator.ColonyGameMode
+GlobalDefaultServerGameMode=None
+
+[/Script/Engine.RendererSettings]
+r.Mobile.ShadingPath=1
+r.Mobile.AntiAliasing=2
+r.Mobile.FloatPrecisionMode=0
+r.Mobile.AllowDitheredLODTransition=False
+r.Mobile.VirtualTextures=False
+r.DiscardUnusedQuality=False
+r.AllowOcclusionQueries=True
+r.MinScreenRadiusForLights=0.030000
+r.MinScreenRadiusForDepthPrepass=0.030000
+r.PrecomputedVisibilityWarning=False
+r.TextureStreaming=True
+Compat.UseDXT5NormalMaps=False
+r.VirtualTextures=True
+r.VirtualTexturedLightmaps=False
+r.VT.TileSize=128
+r.VT.TileBorderSize=4
+r.VT.AnisotropicFiltering=False
+r.VT.EnableAutoImport=False
+bEnableVirtualTextureOpacityMask=True
+r.MeshPaintVirtualTexture.Support=True
+r.MeshPaintVirtualTexture.TileSize=32
+r.MeshPaintVirtualTexture.TileBorderSize=2
+r.MeshPaintVirtualTexture.UseCompression=True
+r.StaticMesh.DefaultMeshPaintTextureSupport=True
+r.MeshPaintVirtualTexture.DefaultTexelsPerVertex=4
+r.MeshPaintVirtualTexture.MaxTextureSize=4096
+r.vt.rvt.EnableBaseColor=True
+r.vt.rvt.EnableBaseColorRoughness=True
+r.vt.rvt.EnableBaseColorSpecular=True
+r.vt.rvt.EnableMask4=True
+r.vt.rvt.EnableWorldHeight=True
+r.vt.rvt.EnableDisplacement=True
+r.vt.rvt.HighQualityPerPixelHeight=True
+WorkingColorSpaceChoice=sRGB
+RedChromaticityCoordinate=(X=0.640000,Y=0.330000)
+GreenChromaticityCoordinate=(X=0.300000,Y=0.600000)
+BlueChromaticityCoordinate=(X=0.150000,Y=0.060000)
+WhiteChromaticityCoordinate=(X=0.312700,Y=0.329000)
+r.LegacyLuminanceFactors=False
+r.ClearCoatNormal=False
+r.DynamicGlobalIlluminationMethod=1
+r.ReflectionMethod=1
+r.ReflectionCaptureResolution=128
+r.ReflectionEnvironmentLightmapMixBasedOnRoughness=True
+r.Lumen.HardwareRayTracing=True
+r.Lumen.HardwareRayTracing.LightingMode=0
+r.Lumen.TranslucencyReflections.FrontLayer.EnableForProject=False
+r.Lumen.TraceMeshSDFs=0
+r.Lumen.ScreenTracingSource=0
+r.Lumen.Reflections.HardwareRayTracing.Translucent.Refraction.EnableForProject=True
+r.MegaLights.EnableForProject=False
+r.RayTracing.Shadows=False
+r.Shadow.Virtual.Enable=1
+r.RayTracing=True
+r.RayTracing.RayTracingProxies.ProjectEnabled=True
+r.RayTracing.UseTextureLod=False
+r.PathTracing=True
+r.GenerateMeshDistanceFields=True
+r.DistanceFields.DefaultVoxelDensity=0.200000
+r.Nanite.ProjectEnabled=True
+r.AllowStaticLighting=False
+r.NormalMapsForStaticLighting=False
+r.ForwardShading=False
+r.VertexFoggingForOpaque=True
+r.SeparateTranslucency=False
+r.TranslucentSortPolicy=0
+TranslucentSortAxis=(X=0.000000,Y=-1.000000,Z=0.000000)
+r.LocalFogVolume.ApplyOnTranslucent=False
+xr.VRS.FoveationLevel=0
+xr.VRS.DynamicFoveation=False
+r.CustomDepth=1
+r.CustomDepthTemporalAAJitter=True
+r.PostProcessing.PropagateAlpha=False
+r.Deferred.SupportPrimitiveAlphaHoldout=False
+r.DefaultFeature.Bloom=False
+r.DefaultFeature.AmbientOcclusion=False
+r.DefaultFeature.AmbientOcclusionStaticFraction=True
+r.DefaultFeature.AutoExposure=False
+r.DefaultFeature.AutoExposure.Method=0
+r.DefaultFeature.AutoExposure.Bias=1.000000
+r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True
+r.DefaultFeature.LocalExposure.HighlightContrastScale=0.800000
+r.DefaultFeature.LocalExposure.ShadowContrastScale=0.800000
+r.DefaultFeature.MotionBlur=False
+r.DefaultFeature.LensFlare=False
+r.TemporalAA.Upsampling=True
+r.AntiAliasingMethod=0
+r.MSAACount=4
+r.DefaultFeature.LightUnits=1
+r.DefaultBackBufferPixelFormat=4
+r.ScreenPercentage.Default=100.000000
+r.ScreenPercentage.Default.Desktop.Mode=1
+r.ScreenPercentage.Default.Mobile.Mode=0
+r.ScreenPercentage.Default.VR.Mode=0
+r.ScreenPercentage.Default.PathTracer.Mode=0
+r.Shadow.UnbuiltPreviewInGame=True
+r.StencilForLODDither=False
+r.EarlyZPass=3
+r.EarlyZPassOnlyMaterialMasking=False
+r.Shadow.CSMCaching=False
+r.DBuffer=True
+r.ClearSceneMethod=1
+r.VelocityOutputPass=0
+r.Velocity.EnableVertexDeformation=2
+r.SelectiveBasePassOutputs=False
+bDefaultParticleCutouts=False
+fx.GPUSimulationTextureSizeX=1024
+fx.GPUSimulationTextureSizeY=1024
+r.AllowGlobalClipPlane=False
+r.GBufferFormat=1
+r.MorphTarget.Mode=True
+r.MorphTarget.MaxBlendWeight=5.000000
+r.SupportSkyAtmosphere=True
+r.SupportSkyAtmosphereAffectsHeightFog=True
+r.SupportExpFogMatchesVolumetricFog=False
+r.SupportLocalFogVolumes=True
+r.SupportCloudShadowOnForwardLitTranslucent=False
+r.ClusteredDeferredShading.EnableForProject=True
+r.LightFunctionAtlas.Format=0
+r.VolumetricFog.LightFunction=True
+r.Deferred.UsesLightFunctionAtlas=True
+r.SingleLayerWater.UsesLightFunctionAtlas=False
+r.Translucent.UsesLightFunctionAtlas=False
+r.Translucent.UsesIESProfiles=False
+r.Translucent.UsesRectLights=False
+r.Translucent.UsesShadowedLocalLights=False
+r.GPUCrashDebugging=False
+vr.InstancedStereo=False
+r.MobileHDR=True
+vr.MobileMultiView=False
+r.Mobile.UseHWsRGBEncoding=False
+vr.RoundRobinOcclusion=False
+r.MeshStreaming=False
+r.HeterogeneousVolumes=True
+r.HeterogeneousVolumes.Shadows=False
+r.Translucency.HeterogeneousVolumes=False
+r.WireframeCullThreshold=5.000000
+r.SupportStationarySkylight=True
+r.SupportLowQualityLightmaps=True
+r.SupportPointLightWholeSceneShadows=True
+r.Shadow.TranslucentPerObject.ProjectEnabled=False
+r.Water.SingleLayerWater.SupportCloudShadow=False
+r.Substrate=True
+r.Substrate.ProjectGBufferFormat=0
+r.Substrate.ProjectClosuresPerPixel=4
+r.Substrate.ProjectClosuresPerPixelOverride=0
+r.Substrate.BytesPerPixel=80
+r.Substrate.OpaqueMaterialRoughRefraction=False
+r.Refraction.Blur=True
+r.Substrate.Debug.AdvancedVisualizationShaders=False
+r.Substrate.EnableLayerSupport=False
+r.Material.RoughDiffuse=False
+r.Material.EnergyConservation=False
+r.Material.DefaultAutoMaterialUsage=True
+r.OIT.SortedPixels=False
+r.HairStrands.LODMode=True
+r.SkinCache.CompileShaders=True
+r.VRS.Support=True
+r.SkinCache.SkipCompilingGPUSkinVF=False
+r.SkinCache.DefaultBehavior=1
+r.SkinCache.SceneMemoryLimitInMB=128.000000
+r.Mobile.EnableStaticAndCSMShadowReceivers=True
+r.Mobile.EnableMovableLightCSMShaderCulling=True
+r.Mobile.Forward.EnableLocalLights=1
+r.Mobile.Forward.EnableClusteredReflections=False
+r.Mobile.AllowDistanceFieldShadows=True
+r.Mobile.EnableMovableSpotlightsShadow=False
+r.GPUSkin.Support16BitBoneIndex=False
+r.GPUSkin.Limit2BoneInfluences=False
+r.SupportDepthOnlyIndexBuffers=False
+r.SupportReversedIndexBuffers=False
+r.Mobile.AmbientOcclusion=False
+r.Mobile.ScreenSpaceReflections=False
+r.Mobile.DBuffer=False
+r.Mobile.PropagateAlpha=False
+r.GPUSkin.UnlimitedBoneInfluences=False
+r.GPUSkin.AlwaysUseDeformerForUnlimitedBoneInfluences=False
+r.GPUSkin.UnlimitedBoneInfluencesThreshold=8
+DefaultBoneInfluenceLimit=(Default=0,PerPlatform=())
+MaxSkinBones=(Default=65536,PerPlatform=(("Mobile", 256)))
+r.Nanite.Foliage=False
+bStreamSkeletalMeshLODs=(Default=False,PerPlatform=())
+bDiscardSkeletalMeshOptionalLODs=(Default=False,PerPlatform=())
+VisualizeCalibrationColorMaterialPath=/Engine/EngineMaterials/PPM_DefaultCalibrationColor.PPM_DefaultCalibrationColor
+VisualizeCalibrationCustomMaterialPath=None
+VisualizeCalibrationGrayscaleMaterialPath=/Engine/EngineMaterials/PPM_DefaultCalibrationGrayscale.PPM_DefaultCalibrationGrayscale
+
+[/Script/WindowsTargetPlatform.WindowsTargetSettings]
+DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
+DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
+-D3D12TargetedShaderFormats=PCD3D_SM5
++D3D12TargetedShaderFormats=PCD3D_SM6
+-D3D11TargetedShaderFormats=PCD3D_SM5
++D3D11TargetedShaderFormats=PCD3D_SM5
+Compiler=Default
+AudioSampleRate=48000
+AudioCallbackBufferFrameSize=1024
+AudioNumBuffersToEnqueue=1
+AudioMaxChannels=0
+AudioNumSourceWorkers=4
+SpatializationPlugin=
+SourceDataOverridePlugin=
+ReverbPlugin=
+OcclusionPlugin=
+CompressionOverrides=(bOverrideCompressionTimes=False,DurationThreshold=5.000000,MaxNumRandomBranches=0,SoundCueQualityIndex=0)
+CacheSizeKB=65536
+MaxChunkSizeOverrideKB=0
+bResampleForDevice=False
+MaxSampleRate=48000.000000
+HighSampleRate=32000.000000
+MedSampleRate=24000.000000
+LowSampleRate=12000.000000
+MinSampleRate=8000.000000
+CompressionQualityModifier=1.000000
+AutoStreamingThreshold=0.000000
+SoundCueCookQualityIndex=-1
+
+[/Script/LinuxTargetPlatform.LinuxTargetSettings]
+-TargetedRHIs=SF_VULKAN_SM5
++TargetedRHIs=SF_VULKAN_SM6
+
+[/Script/MacTargetPlatform.MacTargetSettings]
+-TargetedRHIs=SF_METAL_SM5
++TargetedRHIs=SF_METAL_SM6
+
+[/Script/HardwareTargeting.HardwareTargetingSettings]
+TargetedHardwareClass=Mobile
+AppliedTargetedHardwareClass=Mobile
+DefaultGraphicsPerformance=Scalable
+AppliedDefaultGraphicsPerformance=Scalable
+
+[/Script/WorldPartitionEditor.WorldPartitionEditorSettings]
+CommandletClass=Class'/Script/UnrealEd.WorldPartitionConvertCommandlet'
+
+[/Script/Engine.UserInterfaceSettings]
+bAuthorizeAutomaticWidgetVariableCreation=False
+FontDPIPreset=Standard
+FontDPI=72
+
+[/Script/Engine.Engine]
++ActiveGameNameRedirects=(OldGameName="TP_Blank",NewGameName="/Script/GoodSimSimulator")
++ActiveGameNameRedirects=(OldGameName="/Script/TP_Blank",NewGameName="/Script/GoodSimSimulator")
+
+[/Script/Slate.SlateSettings]
+bExplicitCanvasChildZOrder=True
+
+[/Script/AndroidFileServerEditor.AndroidFileServerRuntimeSettings]
+bEnablePlugin=True
+bAllowNetworkConnection=True
+SecurityToken=08AB07194CB017D4400AB8A6F0E8F763
+bIncludeInShipping=False
+bAllowExternalStartInShipping=False
+bCompileAFSProject=False
+bUseCompression=False
+bLogFiles=False
+bReportStats=False
+ConnectionType=USBOnly
+bUseManualIPAddress=False
+ManualIPAddress=
+
+
+]]>
+</file>
+<file path="Config/DefaultGame.ini">
+<![CDATA[
+
+[/Script/CommonUI.CommonUISettings]
+CommonButtonAcceptKeyHandling=TriggerClick
+
+[/Script/EngineSettings.GeneralProjectSettings]
+ProjectID=E78063BD4707C0F310C835B98EB2302B
+
+]]>
+</file>
+<file path="Config/DefaultInput.ini">
+<![CDATA[
+[/Script/Engine.InputSettings]
+-AxisConfig=(AxisKeyName="Gamepad_LeftX",AxisProperties=(DeadZone=0.25,Exponent=1.f,Sensitivity=1.f))
+-AxisConfig=(AxisKeyName="Gamepad_LeftY",AxisProperties=(DeadZone=0.25,Exponent=1.f,Sensitivity=1.f))
+-AxisConfig=(AxisKeyName="Gamepad_RightX",AxisProperties=(DeadZone=0.25,Exponent=1.f,Sensitivity=1.f))
+-AxisConfig=(AxisKeyName="Gamepad_RightY",AxisProperties=(DeadZone=0.25,Exponent=1.f,Sensitivity=1.f))
+-AxisConfig=(AxisKeyName="MouseX",AxisProperties=(DeadZone=0.f,Exponent=1.f,Sensitivity=0.07f))
+-AxisConfig=(AxisKeyName="MouseY",AxisProperties=(DeadZone=0.f,Exponent=1.f,Sensitivity=0.07f))
+-AxisConfig=(AxisKeyName="Mouse2D",AxisProperties=(DeadZone=0.f,Exponent=1.f,Sensitivity=0.07f))
++AxisConfig=(AxisKeyName="Gamepad_LeftX",AxisProperties=(DeadZone=0.250000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_LeftY",AxisProperties=(DeadZone=0.250000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_RightX",AxisProperties=(DeadZone=0.250000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_RightY",AxisProperties=(DeadZone=0.250000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MouseX",AxisProperties=(DeadZone=0.000000,Sensitivity=0.070000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MouseY",AxisProperties=(DeadZone=0.000000,Sensitivity=0.070000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Mouse2D",AxisProperties=(DeadZone=0.000000,Sensitivity=0.070000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MouseWheelAxis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_LeftTriggerAxis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_RightTriggerAxis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_Special_Left_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_Special_Left_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Left_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Left_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Left_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Right_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Right_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Right_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Left_Grip_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Left_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Left_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Left_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Right_Grip_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Right_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Right_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Right_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Grip_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Grip_Force",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Trackpad_Force",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Grip_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Grip_Force",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Trackpad_Force",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
+bAltEnterTogglesFullscreen=True
+bF11TogglesFullscreen=True
+bUseMouseForTouch=False
+bEnableMouseSmoothing=True
+bEnableFOVScaling=True
+bCaptureMouseOnLaunch=True
+bEnableLegacyInputScales=True
+bEnableMotionControls=True
+bFilterInputByPlatformUser=False
+bShouldFlushPressedKeysOnViewportFocusLost=True
+bAlwaysShowTouchInterface=False
+bShowConsoleOnFourFingerTap=True
+bEnableGestureRecognizer=False
+bUseAutocorrect=False
+DefaultViewportMouseCaptureMode=CapturePermanently_IncludingInitialMouseDown
+DefaultViewportMouseLockMode=LockOnCapture
+FOVScale=0.011110
+DoubleClickTime=0.200000
+DefaultPlayerInputClass=/Script/EnhancedInput.EnhancedPlayerInput
+DefaultInputComponentClass=/Script/EnhancedInput.EnhancedInputComponent
+DefaultTouchInterface=/Engine/MobileResources/HUD/DefaultVirtualJoysticks.DefaultVirtualJoysticks
+-ConsoleKeys=Tilde
++ConsoleKeys=Tilde
+
+
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Actors/Gameplay/ColonyPlayerController.cpp">
+<![CDATA[
+#include "Actors/Gameplay/ColonyPlayerController.h"
+
+AColonyPlayerController::AColonyPlayerController()
+{
+	bShowMouseCursor = true;
+	bEnableClickEvents = true;
+	bEnableMouseOverEvents = true;
+}
+
+void AColonyPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	
+	// Установка Input Mode Game and UI
+	FInputModeGameAndUI InputMode;
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	InputMode.SetHideCursorDuringCapture(false);
+	SetInputMode(InputMode);
+}
+
+void AColonyPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+	// Биндинги выполняются в Pawn, здесь можно добавить глобальные меню (ESC)
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Actors/Gameplay/ColonyRTSCamera.cpp">
+<![CDATA[
+#include "Actors/Gameplay/ColonyRTSCamera.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SphereComponent.h"
+#include "Systems/WorldSystem/ColonyWorldSubsystem.h"
+#include "Core/Types/ColonyMathLibrary.h"
+
+AColonyRTSCamera::AColonyRTSCamera()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	// Коллизия (чтобы не проваливаться, хотя мы летаем)
+	CollisionComponent = CreateDefaultSubobject<USphereComponent>(TEXT("SphereComp"));
+	CollisionComponent->InitSphereRadius(32.0f);
+	CollisionComponent->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+	RootComponent = CollisionComponent;
+
+	// Штатив
+	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
+	SpringArmComponent->SetupAttachment(RootComponent);
+	SpringArmComponent->SetRelativeRotation(FRotator(-45.f, 0.f, 0.f)); // Изометрия
+	SpringArmComponent->TargetArmLength = 1000.0f;
+	SpringArmComponent->bDoCollisionTest = false; // Не сближаться при коллизии с деревьями
+	SpringArmComponent->bEnableCameraLag = true;
+	SpringArmComponent->CameraLagSpeed = 10.0f;
+
+	// Камера
+	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	CameraComponent->SetupAttachment(SpringArmComponent, USpringArmComponent::SocketName);
+
+	// Дефолты
+	MoveSpeed = 2000.0f;
+	ZoomSpeed = 100.0f;
+	MinZoom = 300.0f;
+	MaxZoom = 3000.0f;
+	MapLimitPadding = 1000.0f;
+	TargetArmLength = 1000.0f;
+}
+
+void AColonyRTSCamera::BeginPlay()
+{
+	Super::BeginPlay();
+	
+	// Ставим камеру в центр предполагаемой карты (64x64)
+	// 64 * 200 / 2 = 6400
+	SetActorLocation(FVector(6400.0f, 6400.0f, 0.0f));
+	TargetArmLength = SpringArmComponent->TargetArmLength;
+}
+
+void AColonyRTSCamera::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	// Плавный зум
+	SpringArmComponent->TargetArmLength = FMath::FInterpTo(SpringArmComponent->TargetArmLength, TargetArmLength, DeltaTime, 5.0f);
+
+	// Перемещение выполняется через InputComponent -> AddActorLocalOffset
+	
+	ClampCameraLocation();
+}
+
+void AColonyRTSCamera::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	PlayerInputComponent->BindAxis("MoveForward", this, &AColonyRTSCamera::MoveForward);
+	PlayerInputComponent->BindAxis("MoveRight", this, &AColonyRTSCamera::MoveRight);
+	PlayerInputComponent->BindAxis("MouseWheelAxis", this, &AColonyRTSCamera::Zoom);
+}
+
+void AColonyRTSCamera::MoveForward(float Value)
+{
+	if (Value != 0.0f)
+	{
+		// Двигаемся в проекции на плоскость XY, игнорируя наклон камеры
+		FVector Direction = FVector::ForwardVector; // Абсолютный Forward, так как камера не вращается по Yaw
+		AddActorWorldOffset(Direction * Value * MoveSpeed * GetWorld()->GetDeltaSeconds());
+	}
+}
+
+void AColonyRTSCamera::MoveRight(float Value)
+{
+	if (Value != 0.0f)
+	{
+		FVector Direction = FVector::RightVector;
+		AddActorWorldOffset(Direction * Value * MoveSpeed * GetWorld()->GetDeltaSeconds());
+	}
+}
+
+void AColonyRTSCamera::Zoom(float Value)
+{
+	if (Value != 0.0f)
+	{
+		TargetArmLength = FMath::Clamp(TargetArmLength + (Value * -ZoomSpeed), MinZoom, MaxZoom);
+	}
+}
+
+void AColonyRTSCamera::ClampCameraLocation()
+{
+	// Получаем размеры мира из подсистемы
+	if (UColonyWorldSubsystem* WorldSys = GetWorld()->GetSubsystem<UColonyWorldSubsystem>())
+	{
+		if (UColonyGridManager* Grid = WorldSys->GetGridManager())
+		{
+			float WorldSize = Grid->GetMapSize() * FColonyMathLibrary::TileSize;
+			FVector Loc = GetActorLocation();
+			
+			Loc.X = FMath::Clamp(Loc.X, -MapLimitPadding, WorldSize + MapLimitPadding);
+			Loc.Y = FMath::Clamp(Loc.Y, -MapLimitPadding, WorldSize + MapLimitPadding);
+			
+			SetActorLocation(Loc);
+		}
+	}
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Actors/Rendering/ColonyWorldRenderer.cpp">
+<![CDATA[
+#include "Actors/Rendering/ColonyWorldRenderer.h"
+#include "Core/Types/ColonyMathLibrary.h"
+#include "UObject/ConstructorHelpers.h"
+
+AColonyWorldRenderer::AColonyWorldRenderer()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	
+	// C++ хак: загружаем дефолтный куб движка, чтобы работало "из коробки" без настройки BP
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (CubeMeshFinder.Succeeded())
+	{
+		DefaultCubeMesh = CubeMeshFinder.Object;
+	}
+}
+
+void AColonyWorldRenderer::RenderWorld(const TArray<FColonyTileData>& WorldData)
+{
+	ClearInstances();
+
+	UE_LOG(LogTemp, Log, TEXT("Rendering World: %d tiles"), WorldData.Num());
+
+	for (const FColonyTileData& Tile : WorldData)
+	{
+		// Пропускаем глубокую воду для оптимизации
+		if (Tile.BiomeType == EColonyBiome::DeepWater) continue;
+
+		UStaticMesh* MeshToUse = DefaultCubeMesh;
+		
+		// Пытаемся найти настройки в DataAsset
+		if (BiomeDataAsset)
+		{
+			if (const FColonyBiomeVisualInfo* Info = BiomeDataAsset->GetBiomeInfo(Tile.BiomeType))
+			{
+				if (Info->Mesh) MeshToUse = Info->Mesh;
+			}
+		}
+
+		if (!MeshToUse) continue;
+
+		UHierarchicalInstancedStaticMeshComponent* HISM = GetOrCreateHISM(Tile.BiomeType, MeshToUse);
+		if (HISM)
+		{
+			FVector Location = FColonyMathLibrary::GridToWorld(Tile.Coordinates, Tile.HeightValue);
+			
+			// Скейлим куб (100x100x100) под размер тайла (200x200)
+			// Z скейлим меньше, чтобы создать ландшафт "ступеньками" или блоками
+			FTransform Transform(FRotator::ZeroRotator, Location, FVector(2.0f, 2.0f, 1.0f)); 
+			
+			// Если нужно покрасить (для дебага без материалов), используем CustomDataValue в будущем
+			// Пока просто добавляем инстанс
+			HISM->AddInstance(Transform);
+		}
+	}
+}
+
+void AColonyWorldRenderer::ClearInstances()
+{
+	for (auto& Pair : BiomeHISMComponents)
+	{
+		if (Pair.Value) Pair.Value->ClearInstances();
+	}
+}
+
+UHierarchicalInstancedStaticMeshComponent* AColonyWorldRenderer::GetOrCreateHISM(EColonyBiome Biome, UStaticMesh* MeshOverride)
+{
+	if (BiomeHISMComponents.Contains(Biome))
+	{
+		return BiomeHISMComponents[Biome];
+	}
+
+	FString Name = FString::Printf(TEXT("HISM_%d"), (int32)Biome);
+	UHierarchicalInstancedStaticMeshComponent* NewHISM = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, FName(*Name));
+	NewHISM->RegisterComponent();
+	NewHISM->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+	
+	if (MeshOverride)
+	{
+		NewHISM->SetStaticMesh(MeshOverride);
+	}
+	else if (DefaultCubeMesh)
+	{
+		NewHISM->SetStaticMesh(DefaultCubeMesh);
+	}
+
+	// Отключаем коллизию для оптимизации массовки на данном этапе
+	NewHISM->SetCollisionEnabled(ECollisionEnabled::QueryOnly); 
+	
+	BiomeHISMComponents.Add(Biome, NewHISM);
+	return NewHISM;
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Core/Settings/ColonyGameMode.cpp">
+<![CDATA[
+#include "Core/Settings/ColonyGameMode.h"
+#include "Actors/Gameplay/ColonyPlayerController.h"
+#include "Actors/Gameplay/ColonyRTSCamera.h"
+#include "Systems/WorldSystem/ColonyWorldSubsystem.h"
+
+AColonyGameMode::AColonyGameMode()
+{
+	// Устанавливаем классы по умолчанию через C++
+	PlayerControllerClass = AColonyPlayerController::StaticClass();
+	DefaultPawnClass = AColonyRTSCamera::StaticClass();
+	
+	// HUDClass будет добавлен позже
+}
+
+void AColonyGameMode::StartPlay()
+{
+	Super::StartPlay();
+	
+	// Убедимся, что мир генерируется при старте
+	if (UWorld* World = GetWorld())
+	{
+		// Сабсистема сама инициализируется, но здесь можно добавить логику старта сессии
+		UE_LOG(LogTemp, Log, TEXT("ColonyGameMode Started."));
+	}
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Core/Types/ColonyMathLibrary.cpp">
+<![CDATA[
+#include "Core/Types/ColonyMathLibrary.h"
+#include "Core/Types/ColonyEnums.h"
+
+const float FColonyMathLibrary::TileSize = 200.0f; // Размер тайла 200x200 юнитов
+
+FVector FColonyMathLibrary::GridToWorld(const FIntVector2& GridCoords, float Height)
+{
+	// Простая сетка для начала. Для изометрии можно добавить смещение.
+	// X = GridX * Size, Y = GridY * Size
+	return FVector(GridCoords.X * TileSize, GridCoords.Y * TileSize, Height * 100.0f);
+}
+
+FIntVector2 FColonyMathLibrary::WorldToGrid(const FVector& WorldCoords)
+{
+	return FIntVector2(FMath::RoundToInt(WorldCoords.X / TileSize), FMath::RoundToInt(WorldCoords.Y / TileSize));
+}
+
+float FColonyMathLibrary::GetNoise2D(float X, float Y, int32 Seed, float Frequency)
+{
+	// Используем встроенный PerlinNoise2D из FMath с оффсетом от сида
+	float SeedOffset = (float)(Seed % 10000);
+	float SampleX = (X + SeedOffset) * Frequency;
+	float SampleY = (Y + SeedOffset) * Frequency;
+	
+	// FMath::PerlinNoise2D возвращает диапазон [-1, 1]
+	float Noise = FMath::PerlinNoise2D(FVector2D(SampleX, SampleY));
+	
+	// Нормализуем в [0, 1]
+	return (Noise + 1.0f) * 0.5f;
+}
+
+EColonyBiome FColonyMathLibrary::GetBiomeByHeight(float Height, float SeaLevel, float MountainLevel)
+{
+	if (Height < SeaLevel * 0.5f) return EColonyBiome::DeepWater;
+	if (Height < SeaLevel) return EColonyBiome::Water;
+	if (Height < SeaLevel + 0.05f) return EColonyBiome::Sand;
+	if (Height < MountainLevel) return EColonyBiome::Grass;
+	if (Height < MountainLevel + 0.1f) return EColonyBiome::Mountain;
+	
+	return EColonyBiome::Snow; // Вершины гор
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Mass/Fragments/ColonyUnitFragments.cpp">
+<![CDATA[
+#include "Mass/Fragments/ColonyUnitFragments.h"
+
+// Required for linkage
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Mass/Traits/MassVillagerTrait.cpp">
+<![CDATA[
+#include "Mass/Traits/MassVillagerTrait.h"
+#include "Mass/Fragments/ColonyUnitFragments.h"
+#include "Data/Definitions/ColonyUnitDefinition.h" // Инклюд перенесен в CPP
+#include "MassCommonFragments.h"
+#include "MassMovementFragments.h"
+#include "MassEntityTemplateRegistry.h"
+
+void UMassVillagerTrait::BuildTemplate(FMassEntityTemplateBuildContext& BuildContext, const UWorld& World) const
+{
+	// 1. Стандартные фрагменты
+	BuildContext.AddFragment<FTransformFragment>();
+	BuildContext.AddFragment<FMassVelocityFragment>();
+	
+	// 2. Игровые фрагменты
+	FColonyHealthFragment& Health = BuildContext.AddFragment_GetRef<FColonyHealthFragment>();
+	FColonyStatsFragment& Stats = BuildContext.AddFragment_GetRef<FColonyStatsFragment>();
+	BuildContext.AddFragment<FColonyNeedsFragment>();
+	BuildContext.AddFragment<FColonyWorkFragment>();
+
+	// 3. Применение конфига
+	if (UnitDefinition)
+	{
+		Health.MaxHealth = UnitDefinition->BaseHealth;
+		Health.Health = UnitDefinition->BaseHealth;
+		
+		Stats.MoveSpeed = UnitDefinition->BaseMoveSpeed;
+		Stats.Strength = UnitDefinition->BaseStrength;
+	}
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Systems/WorldSystem/ColonyGridManager.cpp">
+<![CDATA[
+#include "Systems/WorldSystem/ColonyGridManager.h"
+
+void UColonyGridManager::InitializeGrid(int32 Size)
+{
+	MapSize = Size;
+	GridData.Empty();
+	GridData.SetNum(MapSize * MapSize);
+}
+
+void UColonyGridManager::SetTileData(const FIntVector2& Coords, const FColonyTileData& Data)
+{
+	if (IsValidCoord(Coords))
+	{
+		GridData[GetIndex(Coords)] = Data;
+	}
+}
+
+bool UColonyGridManager::GetTileData(const FIntVector2& Coords, FColonyTileData& OutData) const
+{
+	if (IsValidCoord(Coords))
+	{
+		OutData = GridData[GetIndex(Coords)];
+		return true;
+	}
+	return false;
+}
+
+int32 UColonyGridManager::GetIndex(const FIntVector2& Coords) const
+{
+	return Coords.Y * MapSize + Coords.X;
+}
+
+bool UColonyGridManager::IsValidCoord(const FIntVector2& Coords) const
+{
+	return Coords.X >= 0 && Coords.X < MapSize && Coords.Y >= 0 && Coords.Y < MapSize;
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Systems/WorldSystem/ColonyMapGenerator.cpp">
+<![CDATA[
+#include "Systems/WorldSystem/ColonyMapGenerator.h"
+#include "Core/Types/ColonyMathLibrary.h"
+#include "Async/Async.h"
+
+FColonyMapGenerationTask::FColonyMapGenerationTask(UColonyGridManager* InGridManager, FColonyWorldGenerationConfig InConfig, FSimpleDelegate InOnComplete)
+	: GridManager(InGridManager), Config(InConfig), OnComplete(InOnComplete)
+{
+}
+
+void FColonyMapGenerationTask::DoWork()
+{
+	// ВАЖНО: Мы в фоновом потоке. Нельзя трогать UObjects, кроме тех, что мы знаем как безопасные.
+	
+	TArray<FColonyTileData> LocalData;
+	LocalData.SetNum(Config.MapSize * Config.MapSize);
+
+	// 2. Цикл генерации
+	for (int32 Y = 0; Y < Config.MapSize; Y++)
+	{
+		for (int32 X = 0; X < Config.MapSize; X++)
+		{
+			float Height = FColonyMathLibrary::GetNoise2D(X, Y, Config.Seed, Config.NoiseFrequency);
+			
+			// Добавляем детализацию (октавы)
+			float Detail = FColonyMathLibrary::GetNoise2D(X, Y, Config.Seed + 1, Config.NoiseFrequency * 2.0f) * 0.5f;
+			Height += Detail;
+			Height = FMath::Clamp(Height, 0.0f, 1.0f);
+
+			EColonyBiome Biome = FColonyMathLibrary::GetBiomeByHeight(Height, Config.SeaLevel, Config.MountainLevel);
+
+			int32 Index = Y * Config.MapSize + X;
+			LocalData[Index] = FColonyTileData(FIntVector2(X, Y), Biome, Height);
+			
+			// Простая генерация леса
+			if (Biome == EColonyBiome::Grass)
+			{
+				float ForestNoise = FColonyMathLibrary::GetNoise2D(X, Y, Config.Seed + 2, Config.NoiseFrequency * 3.0f);
+				if (ForestNoise > 0.6f)
+				{
+					LocalData[Index].BiomeType = EColonyBiome::Forest;
+					LocalData[Index].ResourceType = EColonyResourceType::Wood;
+				}
+			}
+		}
+	}
+
+	// 3. Возврат данных в GameThread
+	// FIX: Захватываем переменные по значению (копии), а не this, так как Task удалится сразу после выхода из DoWork!
+	UColonyGridManager* TargetGridManager = GridManager;
+	FSimpleDelegate TargetOnComplete = OnComplete;
+	int32 TargetSize = Config.MapSize;
+
+	AsyncTask(ENamedThreads::GameThread, [TargetGridManager, TargetOnComplete, LocalData, TargetSize]() mutable
+	{
+		if (IsValid(TargetGridManager))
+		{
+			// Инициализируем GridManager в GameThread
+			TargetGridManager->InitializeGrid(TargetSize);
+			for (const FColonyTileData& Tile : LocalData)
+			{
+				TargetGridManager->SetTileData(Tile.Coordinates, Tile);
+			}
+			
+			UE_LOG(LogTemp, Log, TEXT("Map Generation Data Applied to GridManager. Tiles: %d"), LocalData.Num());
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Map Generation Complete but GridManager is Invalid!"));
+		}
+		
+		TargetOnComplete.ExecuteIfBound();
+	});
+}
+
+void FColonyMapGenerator::StartGeneration(UColonyGridManager* GridManager, const FColonyWorldGenerationConfig& Config, const FSimpleDelegate& OnComplete)
+{
+	(new FAutoDeleteAsyncTask<FColonyMapGenerationTask>(GridManager, Config, OnComplete))->StartBackgroundTask();
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Systems/WorldSystem/ColonyWorldSubsystem.cpp">
+<![CDATA[
+#include "Systems/WorldSystem/ColonyWorldSubsystem.h"
+#include "Systems/WorldSystem/ColonyMapGenerator.h"
+#include "Kismet/GameplayStatics.h"
+
+void UColonyWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+
+	GridManager = NewObject<UColonyGridManager>(this);
+	
+	// Поиск или спавн рендерера
+	AActor* FoundActor = UGameplayStatics::GetActorOfClass(&InWorld, AColonyWorldRenderer::StaticClass());
+	WorldRenderer = Cast<AColonyWorldRenderer>(FoundActor);
+	
+	if (!WorldRenderer)
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.Name = FName("WorldRenderer");
+		WorldRenderer = InWorld.SpawnActor<AColonyWorldRenderer>(AColonyWorldRenderer::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, SpawnParams);
+	}
+
+	RegenerateWorld(12345);
+}
+
+void UColonyWorldSubsystem::Deinitialize()
+{
+	Super::Deinitialize();
+}
+
+void UColonyWorldSubsystem::RegenerateWorld(int32 Seed)
+{
+	FColonyWorldGenerationConfig Config;
+	Config.Seed = Seed;
+	Config.MapSize = 64; // Тестовый размер
+	Config.NoiseFrequency = 0.05f;
+
+	UE_LOG(LogTemp, Log, TEXT("Starting Map Generation..."));
+
+	FSimpleDelegate Delegate = FSimpleDelegate::CreateUObject(this, &UColonyWorldSubsystem::OnGenerationComplete);
+	FColonyMapGenerator::StartGeneration(GridManager, Config, Delegate);
+}
+
+void UColonyWorldSubsystem::OnGenerationComplete()
+{
+	UE_LOG(LogTemp, Log, TEXT("Map Generation Complete!"));
+	if (WorldRenderer && GridManager)
+	{
+		WorldRenderer->RenderWorld(GridManager->GetRawData());
+	}
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Actors/Gameplay/ColonyPlayerController.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "ColonyPlayerController.generated.h"
+
+/**
+ * Контроллер игрока. Отвечает за инпут и UI.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API AColonyPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+	
+public:
+	AColonyPlayerController();
+	
+	virtual void SetupInputComponent() override;
+
+protected:
+	virtual void BeginPlay() override;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Actors/Gameplay/ColonyRTSCamera.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "ColonyRTSCamera.generated.h"
+
+class UCameraComponent;
+class USpringArmComponent;
+class USphereComponent;
+
+/**
+ * RTS Камера. Перемещение WASD/Mouse, Зум колесиком.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API AColonyRTSCamera : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	AColonyRTSCamera();
+
+	virtual void Tick(float DeltaTime) override;
+	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+
+	// Функции управления
+	void MoveForward(float Value);
+	void MoveRight(float Value);
+	void Zoom(float Value);
+
+protected:
+	virtual void BeginPlay() override;
+
+	// Ограничение камеры размерами мира
+	void ClampCameraLocation();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	USphereComponent* CollisionComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	USpringArmComponent* SpringArmComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	UCameraComponent* CameraComponent;
+
+	// Параметры
+	UPROPERTY(EditAnywhere, Category = "Camera Settings")
+	float MoveSpeed;
+
+	UPROPERTY(EditAnywhere, Category = "Camera Settings")
+	float ZoomSpeed;
+
+	UPROPERTY(EditAnywhere, Category = "Camera Settings")
+	float MinZoom;
+
+	UPROPERTY(EditAnywhere, Category = "Camera Settings")
+	float MaxZoom;
+	
+	UPROPERTY(EditAnywhere, Category = "Camera Settings")
+	float MapLimitPadding; // Отступ от краев карты
+
+	// Текущий зум
+	float TargetArmLength;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Actors/Rendering/ColonyWorldRenderer.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Core/Types/ColonyStructs.h"
+#include "Data/Visuals/ColonyBiomeData.h" // Добавляем инклюд
+#include "ColonyWorldRenderer.generated.h"
+
+/**
+ * Отвечает за отрисовку мира через HISM.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API AColonyWorldRenderer : public AActor
+{
+	GENERATED_BODY()
+	
+public:	
+	AColonyWorldRenderer();
+
+	// Очистить и перерисовать весь мир
+	void RenderWorld(const TArray<FColonyTileData>& WorldData);
+
+protected:
+	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
+	UColonyBiomeData* BiomeDataAsset;
+
+private:
+	UPROPERTY()
+	TMap<EColonyBiome, UHierarchicalInstancedStaticMeshComponent*> BiomeHISMComponents;
+	
+	// Фолбэк меш (куб), если дата ассет пуст
+	UPROPERTY()
+	UStaticMesh* DefaultCubeMesh;
+
+	void ClearInstances();
+	UHierarchicalInstancedStaticMeshComponent* GetOrCreateHISM(EColonyBiome Biome, UStaticMesh* MeshOverride = nullptr);
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Core/Settings/ColonyGameMode.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "ColonyGameMode.generated.h"
+
+/**
+ * Основной режим игры. Настраивает дефолтные классы.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API AColonyGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AColonyGameMode();
+	
+	virtual void StartPlay() override;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Core/Types/ColonyEnums.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ColonyEnums.generated.h"
+
+/**
+ * Типы биомов.
+ */
+UENUM(BlueprintType)
+enum class EColonyBiome : uint8
+{
+	DeepWater UMETA(DisplayName = "Deep Water"),
+	Water     UMETA(DisplayName = "Water"),
+	Sand      UMETA(DisplayName = "Sand"),
+	Grass     UMETA(DisplayName = "Grass"),
+	Forest    UMETA(DisplayName = "Forest"),
+	Mountain  UMETA(DisplayName = "Mountain"),
+	Snow      UMETA(DisplayName = "Snow"),
+	None      UMETA(DisplayName = "None")
+};
+
+/**
+ * Типы ресурсов.
+ */
+UENUM(BlueprintType)
+enum class EColonyResourceType : uint8
+{
+	None      UMETA(DisplayName = "None"),
+	Wood      UMETA(DisplayName = "Wood"),
+	Stone     UMETA(DisplayName = "Stone"),
+	Iron      UMETA(DisplayName = "Iron"),
+	Food      UMETA(DisplayName = "Food")
+};
+
+/**
+ * Профессии юнитов. (Восстановлено)
+ */
+UENUM(BlueprintType)
+enum class EColonyJob : uint8
+{
+	Idle        UMETA(DisplayName = "Idle"),
+	Builder     UMETA(DisplayName = "Builder"),
+	Lumberjack  UMETA(DisplayName = "Lumberjack"),
+	Miner       UMETA(DisplayName = "Miner"),
+	Carrier     UMETA(DisplayName = "Carrier"),
+	Guard       UMETA(DisplayName = "Guard")
+};
+
+/**
+ * Текущее состояние AI. (Восстановлено)
+ */
+UENUM(BlueprintType)
+enum class EColonyUnitState : uint8
+{
+	Idle        UMETA(DisplayName = "Idle"),
+	Working     UMETA(DisplayName = "Working"),
+	Sleeping    UMETA(DisplayName = "Sleeping"),
+	Eating      UMETA(DisplayName = "Eating"),
+	Moving      UMETA(DisplayName = "Moving"),
+	Combat      UMETA(DisplayName = "Combat")
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Core/Types/ColonyMathLibrary.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/Types/ColonyEnums.h" // Добавлен инклюд для EColonyBiome
+
+/**
+ * Статическая библиотека математики и шума.
+ * Включает упрощенную реализацию шума для процедурной генерации.
+ */
+class GOODSIMSIMULATOR_API FColonyMathLibrary
+{
+public:
+	// --- Конвертация координат ---
+	static const float TileSize;
+
+	// Grid (X, Y) -> World (X, Y, Z) изометрия
+	static FVector GridToWorld(const FIntVector2& GridCoords, float Height = 0.0f);
+	static FIntVector2 WorldToGrid(const FVector& WorldCoords);
+
+	// --- Генерация Шума (Pseudo-Perlin/Simplex Wrapper) ---
+	static float GetNoise2D(float X, float Y, int32 Seed, float Frequency);
+	
+	// Хелпер для получения типа биома по высоте
+	static EColonyBiome GetBiomeByHeight(float Height, float SeaLevel, float MountainLevel);
+
+private:
+	// Простая реализация шума (или обертка над FMath::PerlinNoise2D для начала)
+	static float PerlinNoise(float X, float Y);
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Core/Types/ColonyStructs.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ColonyEnums.h"
+#include "ColonyStructs.generated.h"
+
+/**
+ * Основная структура данных тайла.
+ * Используем bitfields или uint8 где возможно для экономии памяти при больших картах.
+ */
+USTRUCT(BlueprintType)
+struct FColonyTileData
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	FIntVector2 Coordinates = FIntVector2::ZeroValue;
+
+	UPROPERTY(BlueprintReadOnly)
+	EColonyBiome BiomeType = EColonyBiome::None;
+
+	UPROPERTY(BlueprintReadOnly)
+	float HeightValue = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly)
+	EColonyResourceType ResourceType = EColonyResourceType::None;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 RegionID = -1; // ID региона (Voronoi)
+
+	FColonyTileData() {}
+	FColonyTileData(FIntVector2 InCoords, EColonyBiome InBiome, float InHeight)
+		: Coordinates(InCoords), BiomeType(InBiome), HeightValue(InHeight) {}
+};
+
+/**
+ * Параметры генерации мира.
+ */
+USTRUCT(BlueprintType)
+struct FColonyWorldGenerationConfig
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MapSize = 128; // Размер карты (квадрат)
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Seed = 1337;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float NoiseFrequency = 0.01f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float SeaLevel = 0.3f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float MountainLevel = 0.8f;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Data/Definitions/ColonyUnitDefinition.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "Core/Types/ColonyEnums.h"
+#include "MassEntityConfigAsset.h"
+#include "ColonyUnitDefinition.generated.h"
+
+/**
+ * Конфигурация типа юнита (Раса, Профессия, Базовые статы).
+ * Используется для инициализации MassEntity.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API UColonyUnitDefinition : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "General")
+	FText UnitName;
+
+	UPROPERTY(EditAnywhere, Category = "Stats")
+	float BaseHealth = 100.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Stats")
+	float BaseMoveSpeed = 400.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Stats")
+	int32 BaseStrength = 10;
+
+	// Ссылка на MassConfig (Trait config) для этого юнита
+	UPROPERTY(EditAnywhere, Category = "Mass")
+	UMassEntityConfigAsset* EntityConfig;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Data/Visuals/ColonyBiomeData.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "Core/Types/ColonyEnums.h"
+#include "ColonyBiomeData.generated.h"
+
+USTRUCT(BlueprintType)
+struct FColonyBiomeVisualInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere)
+	EColonyBiome Biome;
+
+	UPROPERTY(EditAnywhere)
+	UStaticMesh* Mesh;
+
+	UPROPERTY(EditAnywhere)
+	FLinearColor DebugColor; // Цвет для дебага или Tint материала
+};
+
+/**
+ * Конфиг для визуализации биомов.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API UColonyBiomeData : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Config")
+	TArray<FColonyBiomeVisualInfo> Biomes;
+
+	// Хелпер для поиска
+	const FColonyBiomeVisualInfo* GetBiomeInfo(EColonyBiome InBiome) const
+	{
+		for (const auto& Info : Biomes)
+		{
+			if (Info.Biome == InBiome) return &Info;
+		}
+		return nullptr;
+	}
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Mass/Fragments/ColonyUnitFragments.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MassEntityTypes.h"
+#include "Core/Types/ColonyEnums.h" // Обязательный include для видимости Enum в UHT
+#include "ColonyUnitFragments.generated.h"
+
+/**
+ * Фрагмент параметров здоровья и статуса.
+ */
+USTRUCT()
+struct GOODSIMSIMULATOR_API FColonyHealthFragment : public FMassFragment
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere)
+	float Health = 100.0f;
+
+	UPROPERTY(EditAnywhere)
+	float MaxHealth = 100.0f;
+
+	UPROPERTY(EditAnywhere)
+	bool bIsDead = false;
+};
+
+/**
+ * Фрагмент потребностей.
+ */
+USTRUCT()
+struct GOODSIMSIMULATOR_API FColonyNeedsFragment : public FMassFragment
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere)
+	float Hunger = 0.0f;
+
+	UPROPERTY(EditAnywhere)
+	float Tiredness = 0.0f;
+	
+	UPROPERTY(EditAnywhere)
+	float Mood = 100.0f;
+};
+
+/**
+ * Фрагмент работы и состояния.
+ */
+USTRUCT()
+struct GOODSIMSIMULATOR_API FColonyWorkFragment : public FMassFragment
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere)
+	EColonyJob CurrentJob = EColonyJob::Idle;
+
+	UPROPERTY(EditAnywhere)
+	EColonyUnitState CurrentState = EColonyUnitState::Idle;
+
+	UPROPERTY(EditAnywhere)
+	FVector TargetLocation = FVector::ZeroVector;
+};
+
+/**
+ * Фрагмент характеристик.
+ */
+USTRUCT()
+struct GOODSIMSIMULATOR_API FColonyStatsFragment : public FMassFragment
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere)
+	float MoveSpeed = 300.0f;
+
+	UPROPERTY(EditAnywhere)
+	float WorkSpeed = 1.0f;
+
+	UPROPERTY(EditAnywhere)
+	int32 Strength = 10;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Mass/Traits/MassVillagerTrait.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MassEntityTraitBase.h"
+#include "MassEntityTypes.h" // Добавляем базовые типы Mass
+#include "MassVillagerTrait.generated.h"
+
+class UColonyUnitDefinition; // Forward Declaration вместо include
+
+/**
+ * Трейт для сборки сущности "Житель".
+ */
+UCLASS(meta = (DisplayName = "Colony Villager Trait"))
+class GOODSIMSIMULATOR_API UMassVillagerTrait : public UMassEntityTraitBase
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Config")
+	UColonyUnitDefinition* UnitDefinition;
+
+protected:
+	virtual void BuildTemplate(FMassEntityTemplateBuildContext& BuildContext, const UWorld& World) const override;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyGridManager.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/NoExportTypes.h"
+#include "Core/Types/ColonyStructs.h"
+#include "ColonyGridManager.generated.h"
+
+/**
+ * Хранит данные о мире в одномерном массиве для быстрого доступа.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API UColonyGridManager : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	void InitializeGrid(int32 Size);
+	void SetTileData(const FIntVector2& Coords, const FColonyTileData& Data);
+	bool GetTileData(const FIntVector2& Coords, FColonyTileData& OutData) const;
+
+	const TArray<FColonyTileData>& GetRawData() const { return GridData; }
+	int32 GetMapSize() const { return MapSize; }
+
+private:
+	int32 GetIndex(const FIntVector2& Coords) const;
+	bool IsValidCoord(const FIntVector2& Coords) const;
+
+	UPROPERTY()
+	TArray<FColonyTileData> GridData;
+
+	int32 MapSize;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyMapGenerator.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/Types/ColonyStructs.h"
+#include "Systems/WorldSystem/ColonyGridManager.h"
+
+/**
+ * Асинхронная задача для генерации мира.
+ */
+class GOODSIMSIMULATOR_API FColonyMapGenerationTask : public FNonAbandonableTask
+{
+	friend class FAutoDeleteAsyncTask<FColonyMapGenerationTask>;
+
+public:
+	FColonyMapGenerationTask(UColonyGridManager* InGridManager, FColonyWorldGenerationConfig InConfig, FSimpleDelegate InOnComplete);
+
+	void DoWork();
+	
+	// Необходим для TGraphTask
+	FORCEINLINE TStatId GetStatId() const
+	{
+		RETURN_QUICK_DECLARE_CYCLE_STAT(FColonyMapGenerationTask, STATGROUP_ThreadPoolAsyncTasks);
+	}
+
+private:
+	UColonyGridManager* GridManager; // Слабая ссылка не подойдет, так как это UObject, но мы гарантируем жизнь через Subsystem
+	FColonyWorldGenerationConfig Config;
+	FSimpleDelegate OnComplete;
+};
+
+/**
+ * Класс-фасад для запуска генерации.
+ */
+class GOODSIMSIMULATOR_API FColonyMapGenerator
+{
+public:
+	static void StartGeneration(UColonyGridManager* GridManager, const FColonyWorldGenerationConfig& Config, const FSimpleDelegate& OnComplete);
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyWorldSubsystem.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Systems/WorldSystem/ColonyGridManager.h"
+#include "Actors/Rendering/ColonyWorldRenderer.h"
+#include "ColonyWorldSubsystem.generated.h"
+
+/**
+ * Управляет жизненным циклом мира: инициализация, генерация, сохранение.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API UColonyWorldSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Deinitialize() override;
+
+	// Команда на перегенерацию
+	UFUNCTION(BlueprintCallable, Category = "WorldGen")
+	void RegenerateWorld(int32 Seed);
+
+	UColonyGridManager* GetGridManager() const { return GridManager; }
+
+protected:
+	void OnGenerationComplete();
+
+private:
+	UPROPERTY()
+	UColonyGridManager* GridManager;
+
+	UPROPERTY()
+	AColonyWorldRenderer* WorldRenderer;
+
+	UPROPERTY(EditAnywhere)
+	TSubclassOf<AColonyWorldRenderer> WorldRendererClass; // Должно быть настроено в BP GameMode или конфиге, но пока хардкод или поиск
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/GoodSimSimulator.Build.cs">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+using UnrealBuildTool;
+
+public class GoodSimSimulator : ModuleRules
+{
+	public GoodSimSimulator(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+
+		PublicDependencyModuleNames.AddRange(new string[] { 
+			"Core", 
+			"CoreUObject", 
+			"Engine", 
+			"InputCore", 
+			"EnhancedInput",
+			// Mass Modules
+			"MassEntity",
+			"MassCommon",       // Базовые фрагменты
+			"MassMovement",     // Движение (заменяет MassGameplay)
+			"MassActors",
+			"MassSpawner",
+			"MassRepresentation",
+			"MassSignals",
+			"StructUtils"
+		});
+
+		PrivateDependencyModuleNames.AddRange(new string[] {  });
+	}
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/GoodSimSimulator.cpp">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "GoodSimSimulator.h"
+#include "Modules/ModuleManager.h"
+
+IMPLEMENT_PRIMARY_GAME_MODULE( FDefaultGameModuleImpl, GoodSimSimulator, "GoodSimSimulator" );
+
+]]>
+</file>
+<file path="Source/GoodSimSimulator/GoodSimSimulator.h">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+
+]]>
+</file>
+<file path="Source/DataForAI.txt">
+<![CDATA[
+[LESSON_LEARNED]
+Error: UHT "Unable to find 'enum' with name 'EColonyJob'".
+Cause: ColonyEnums.h was likely not updated on disk or missed in the previous batch, leading UHT to fail parsing ColonyUnitFragments.h which relies on it.
+Fix: Regenerated ColonyEnums.h with all required UENUM definitions and ensured correct inclusion.
+]]>
+</file>
+<file path="Source/DataForUser.txt">
+<![CDATA[
+
+]]>
+</file>
+<file path="Source/GoodSimSimulator.Target.cs">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+using UnrealBuildTool;
+using System.Collections.Generic;
+
+public class GoodSimSimulatorTarget : TargetRules
+{
+	public GoodSimSimulatorTarget(TargetInfo Target) : base(Target)
+	{
+		Type = TargetType.Game;
+		DefaultBuildSettings = BuildSettingsVersion.V6;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
+		ExtraModuleNames.Add("GoodSimSimulator");
+	}
+}
+
+]]>
+</file>
+<file path="Source/GoodSimSimulatorEditor.Target.cs">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+using UnrealBuildTool;
+using System.Collections.Generic;
+
+public class GoodSimSimulatorEditorTarget : TargetRules
+{
+	public GoodSimSimulatorEditorTarget( TargetInfo Target) : base(Target)
+	{
+		Type = TargetType.Editor;
+		DefaultBuildSettings = BuildSettingsVersion.V6;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
+		ExtraModuleNames.Add("GoodSimSimulator");
+	}
+}
+
+]]>
+</file>
+<file path="Source/Library.txt">
+<![CDATA[
+Source/GoodSimSimulator/Public/Core/Types/ColonyEnums.h - Биомы и типы ресурсов.
+Source/GoodSimSimulator/Public/Core/Types/ColonyStructs.h - Структуры тайлов и конфиги.
+Source/GoodSimSimulator/Public/Core/Types/ColonyMathLibrary.h - Математика и Шум (Perlin).
+Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyGridManager.h - Хранение данных карты.
+Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyMapGenerator.h - Асинхронная генерация.
+Source/GoodSimSimulator/Public/Actors/Rendering/ColonyWorldRenderer.h - HISM Рендерер.
+Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyWorldSubsystem.h - Управление миром.
+]]>
+</file>
+<file path="Source/PlanOfDevelopment.txt">
+<![CDATA[
+[x] 1. Инициализация проекта
+[x] 2. Создание структуры файлов
+[x] 3. Реализация базовой генерации мира (Noise, Biomes, HISM)
+    [x] 3.1. Core Types (Enums, Structs)
+    [x] 3.2. Math Library (Noise)
+    [x] 3.3. Grid Manager & Generator (Async) [BUGFIXED]
+    [x] 3.4. World Renderer (HISM)
+    [x] 3.5. World Subsystem (Orchestrator)
+[x] 4. Настройка геймплейной обвязки (C++ Only)
+[ ] 5. Реализация ECS (Mass Entity) для юнитов
+    [x] 5.1. Подключение модулей MassEntity, Build.cs
+    [x] 5.2. Создание Фрагментов (Health, Needs, Work)
+    [x] 5.3. Создание Трейта жителя (MassVillagerTrait)
+    [x] 5.4. Unit Definition DataAsset
+    [ ] 5.5. Настройка визуализации (MassRepresentation)
+    [ ] 5.6. Процессор движения (Simple Movement)
+    [ ] 5.7. Спавнер (MassSpawner)
+]]>
+</file>
+
+```
+

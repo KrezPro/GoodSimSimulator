@@ -1,0 +1,4 @@
+[LESSON_LEARNED]
+Issue: Map was identical on every run.
+Cause: The random seed was hardcoded to '12345' in OnWorldBeginPlay.
+Fix: Replaced hardcoded seed with FMath::Rand() to ensure procedural variety. Added logging of the seed for reproducibility.

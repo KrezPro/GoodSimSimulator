@@ -1,0 +1,17 @@
+[x] 1. Инициализация проекта
+[x] 2. Создание структуры файлов
+[x] 3. Реализация базовой генерации мира (Noise, Biomes, HISM)
+    [x] 3.1. Core Types (Enums, Structs)
+    [x] 3.2. Math Library (Noise)
+    [x] 3.3. Grid Manager & Generator (Async) [Terraced, Iron, Rivers]
+    [x] 3.4. World Renderer (HISM) [Blocky Terrain]
+    [x] 3.5. World Subsystem (Orchestrator)
+[x] 4. Настройка геймплейной обвязки (C++ Only)
+[ ] 5. Реализация ECS (Mass Entity) для юнитов
+    [x] 5.1. Подключение модулей MassEntity, Build.cs
+    [x] 5.2. Создание Фрагментов (Health, Needs, Work)
+    [x] 5.3. Создание Трейта жителя (MassVillagerTrait)
+    [x] 5.4. Unit Definition DataAsset
+    [ ] 5.5. Настройка визуализации (MassRepresentation)
+    [ ] 5.6. Процессор движения (Simple Movement)
+    [ ] 5.7. Спавнер (MassSpawner)
